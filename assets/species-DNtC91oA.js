@@ -1,0 +1,2 @@
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["./creatures-CanO4846.js","./rolldown-runtime-P3Pd_6ND.js"])))=>i.map(i=>d[i]);
+import{t}from"./index-BfujWOLs.js";var e=Object.assign({"../data/creatures.js":()=>t(()=>import(`./creatures-CanO4846.js`).then(t=>t.r),__vite__mapDeps([0,1]),import.meta.url)}),n=async()=>(await e[`../data/creatures.js`]?.())?.CREATURES??null;export{n as loadCreatures};
