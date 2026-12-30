@@ -90,10 +90,12 @@ export class Npc {
 }
 const NO_WATER = { water: false };
 
+/** How far a trainer sees, in metres, and how long you must stay in view before they speak up, in seconds. */
+export const SIGHT = 4.5, LINGER = 0.9;
 // ---------- everyone ----------
 export class Npcs {
   constructor() { this.list = []; this.map = new Map(); this.marks = new Marks(); this.rng = makeRng(4417); this.frame = 0; this.spotting = null; this.calm = 0; this.scan = 0; }
-  init() { G.bus.on('mode', ({ mode, prev }) => { if (mode === 'battle') this.marks.clear(); if (prev === 'battle') this.calm = 2.5; }); G.bus.on('space', () => { this.calm = 1.2; this.marks.clear(); }); }
+  init() { G.bus.on('mode', ({ mode, prev }) => { if (mode === 'battle') this.marks.clear(); if (prev === 'battle') this.calm = 6; }); G.bus.on('space', () => { this.calm = 1.2; this.marks.clear(); }); }
   spawn(def) { this.map.get(def.id)?.remove(); const n = new Npc(this, def); this.list.push(n); this.map.set(n.id, n); return n; }
   get(id) { return this.map.get(id); }
   drop(n) { const i = this.list.indexOf(n); if (i >= 0) this.list.splice(i, 1); if (this.map.get(n.id) === n) this.map.delete(n.id); }
@@ -108,18 +110,19 @@ export class Npcs {
     catch (e) { console.error('[npc talk]', n.id, e); } finally { n.busy--; n.wait = 2.5; n.turnHold = 1.2; P?.unfreeze?.(); G.camera?.chat?.(null); this.calm = max(this.calm, 0.6); }
   }
 
-  // Trainers ------------------------------------------------------------------
+  // Trainers: easy-going. They have to be close, look straight at you, and see you linger before they ask for a match.
+  // ------------------------------------------------------------------
   trainerId(n) { const t = n.def.trainer; return typeof t === 'string' ? t : t?.id; }
   beaten(n) { const id = this.trainerId(n), f = G.state?.flags ?? {}; return !!(n.beaten || f['beat_' + id] || f['trainer_' + id] || n.def.trainer?.done?.()); }
   armed() { const s = G.state; return G.mode === 'world' && G.input.context === 'world' && this.calm <= 0 && !this.spotting && !G.cheats.noEncounters && !G.player?.frozen && !G.player?.hop && !G.player?.walk && !!s?.party?.some?.((f) => f.hp > 0); }
   /** Can this trainer see the player? A cone in front, and nothing solid in between. */
-  spots(n, d2) { const r = n.def.trainer?.range ?? n.def.sight ?? 8.5; if (d2 > r * r) return false; const P = G.player, dx = P.pos.x - n.pos.x, dz = P.pos.z - n.pos.z, d = Math.sqrt(d2) || 1; if (abs(P.pos.y - n.pos.y) > 2.2) return false; if ((dx * sin(n.yaw) + dz * cos(n.yaw)) / d < (d < 2.5 ? 0.2 : 0.86)) return false; _v.set(n.pos.x, n.pos.y + 1.3, n.pos.z); _w.set(P.pos.x, P.pos.y + 1.1, P.pos.z); const k = G.world?.rayGround?.(_v, _w); return !Number.isFinite(k) || k > 0.97; }
+  spots(n, d2) { const r = min(n.def.trainer?.range ?? n.def.sight ?? SIGHT, SIGHT); if (d2 > r * r) return false; const P = G.player, dx = P.pos.x - n.pos.x, dz = P.pos.z - n.pos.z, d = Math.sqrt(d2) || 1; if (abs(P.pos.y - n.pos.y) > 2.2) return false; if ((dx * sin(n.yaw) + dz * cos(n.yaw)) / d < (d < 1.4 ? 0.5 : 0.88)) return false; _v.set(n.pos.x, n.pos.y + 1.3, n.pos.z); _w.set(P.pos.x, P.pos.y + 1.1, P.pos.z); const k = G.world?.rayGround?.(_v, _w); return !Number.isFinite(k) || k > 0.97; }
   async spotted(n) {
     this.spotting = n; n.busy++; const P = G.player; P.freeze(); G.ui?.prompt?.(null);
-    try { n.endPath(false); n.face(P); G.camera?.glance?.(n); G.audio?.sfx?.('alert'); n.mark('!', 1250); n.play('point', 0.9); G.camera?.shake?.(0.12, 160); await wait(620); P.face(n);
-      const dx = P.pos.x - n.pos.x, dz = P.pos.z - n.pos.z, d = hypot(dx, dz) || 1; if (d > 2.3) await n.walkTo(P.pos.x - dx / d * 2.0, P.pos.z - dz / d * 2.0, { speed: 3.4 }); n.face(P); G.camera?.chat?.(n); await wait(140);
+    try { n.endPath(false); n.face(P); G.camera?.glance?.(n); G.audio?.sfx?.('alert', { vol: 0.6 }); n.mark('!', 1100); n.play('wave', 0.9); await wait(620); P.face(n);
+      const dx = P.pos.x - n.pos.x, dz = P.pos.z - n.pos.z, d = hypot(dx, dz) || 1; if (d > 2.3) await n.walkTo(P.pos.x - dx / d * 2.0, P.pos.z - dz / d * 2.0, { speed: 2.2 }); n.face(P); G.camera?.chat?.(n); await wait(140);
       if (n.def.talk) await n.def.talk(n, { spotted: true }); else await this.fight(n); }
-    catch (e) { console.error('[trainer]', n.id, e); } finally { n.busy--; this.spotting = null; G.camera?.chat?.(null); this.calm = 1.5; P.unfreeze(); if (n.def.wander === undefined && !n.gone) n.walkTo(n.home.x, n.home.z).then((ok) => { if (ok) n.yawT = n.homeYaw; }); }
+    catch (e) { console.error('[trainer]', n.id, e); } finally { n.busy--; this.spotting = null; n.eye = 0; G.camera?.chat?.(null); this.calm = 6; P.unfreeze(); if (n.def.wander === undefined && !n.gone) n.walkTo(n.home.x, n.home.z).then((ok) => { if (ok) n.yawT = n.homeYaw; }); }
   }
   /** Plain trainer battle for anyone the story has not scripted. */
   async fight(n) {
@@ -135,7 +138,9 @@ export class Npcs {
       const seen = typeof rig?.sees === 'function' && rig.frustum ? rig.sees(_n.set(n.pos.x, n.pos.y + 0.9, n.pos.z), 2.6) : true; a.root.visible = seen;
       n.acc += dt; if (dc2 > 3600 && (this.frame + n.tick) % 3) continue; const k = n.acc; n.acc = 0; if (k <= 0) continue;
       n.think(k, d2); n.update(k, P, d2); a.root.position.copy(n.pos); a.root.rotation.y = n.yaw; const st = clamp(n.speed); if (n.pose && a.anim.pose === null && st < 0.1) a.anim.setPose(n.pose); else if (st >= 0.1 && a.anim.pose === n.pose && n.pose !== null) a.anim.setPose(null); if (seen) { const q = min(k, 0.1); gait(a.anim, n.speed, q); a.update(q); } const far = dc2 > 2500; if (n.far !== far) { n.far = far; a.root.traverse((o) => { if (o.name === 'outline') o.visible = !far; else if (o.isSkinnedMesh) o.castShadow = !far && !/^(glow|eye)/.test(o.material.name); }); }
-      if (armed && !this.spotting && n.def.trainer && !n.busy && d2 < 160 && (this.frame + n.tick) % 4 === 0 && !this.beaten(n) && this.spots(n, d2)) this.spotted(n);
+      if (n.def.trainer && !n.busy) { // a puzzled look first: walk on by and nothing comes of it
+        if (armed && !this.spotting && d2 < SIGHT * SIGHT && !this.beaten(n) && this.spots(n, d2)) { if (!n.eye) n.mark('?', LINGER * 1000); n.eye = (n.eye || 0) + k; if (n.eye >= LINGER) { n.eye = 0; this.spotted(n); } } else if (n.eye) n.eye = max(0, n.eye - k * 0.5);
+      }
     }
   }
 }

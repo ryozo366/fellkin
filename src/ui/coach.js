@@ -12,7 +12,7 @@ const TIPS = [
   { id: 'run', text: 'Hold {sprint} to run', when: (c) => c.walked > 18, done: (c) => c.ran > 0.8 || flag('bike') },
   { id: 'map', text: 'It is a fair walk. Press {map} for the map', when: () => flag('gifts'), done: (c) => c.mapped || Object.keys(G.state.visited ?? {}).length > 1 },
   { id: 'wild', text: 'Walk up to a wild fellkin to start a match', when: (c) => flag('gifts') && c.zone !== 'thistlecombe' && outdoors(), done: (c) => c.fought || Object.keys(G.state.guide?.caught ?? {}).length > 1 },
-  { id: 'heal', text: 'Someone is hurt. Open the bag with {menu}, or rest at a Wayside', when: hurt, done: () => false },
+  { id: 'heal', text: 'Someone is hurt. Open the bag with {menu}, or follow the red heart to a place that heals', when: hurt, done: () => false },
   { id: 'bike', text: 'Press {bike} to hop on your bike', when: () => flag('bike') && outdoors() && !G.player?.riding, done: () => !!G.player?.riding },
   { id: 'raft', text: 'Your bike floats now. Ride it straight into the water', when: () => flag('raft') && outdoors(), done: () => !!G.player?.afloat },
   { id: 'catch', match: true, text: 'Wild ones can join you. Tire it out, then press {orb} for an orb', when: (c, b) => b.kind === 'wild' && c.ui.battle.orbs().length > 0, done: () => Object.keys(G.state.guide?.caught ?? {}).length > 1 },

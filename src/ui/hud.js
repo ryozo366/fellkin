@@ -2,6 +2,7 @@
 import './hud.css';
 import { G } from '../core/game.js';
 import { clamp, wrapAngle } from '../core/math.js';
+import { SERVICE } from '../world/services.js';
 import { anim, DB, el, esc, hpBar, icon, ICONS, kbd, portrait, setBar, sfx, typeTone } from './kit.js';
 
 const DEG = 180 / Math.PI, K = 0.17, EDGE = 51;                         // K: rem of compass tape per degree; EDGE: where the star stops at the end of the tape
@@ -84,8 +85,9 @@ export class Hud {
     party.slice(0, 6).forEach((f, i) => { const p = this.pips.children[i], m = Math.max(1, f.stats?.hp ?? f.hp ?? 1); setBar(p.querySelector('.bar'), (f.hp ?? m) / m); p.classList.toggle('out', (f.hp ?? 1) <= 0); p.classList.toggle('ill', !!f.status); });
   }
   buildPins() {
-    const L = G.world?.landmarks; if (!Array.isArray(L) || L === this.pinSrc && L.length === this.pins.length) return; this.pinSrc = L; this.pinBox.innerHTML = '';
+    const L = G.world?.landmarks, V = G.world?.services ?? []; if (!Array.isArray(L) || L === this.pinSrc && L.length + V.length === this.pins.length) return; this.pinSrc = L; this.pinBox.innerHTML = '';
     this.pins = L.map((l) => ({ l, on: false, e: el('span', 'cmp-pin hide', icon(LAND_ICON[l.icon] ?? (ICONS[l.icon] ? l.icon : 'pin')), this.pinBox) }));
+    for (const s of V) this.pins.push({ l: { x: s.x, z: s.z, name: SERVICE[s.kind].word }, s, on: false, e: el('span', `cmp-pin k-${s.kind} hide`, icon(s.kind === 'heal' ? 'heart' : 'bag'), this.pinBox) });
   }
   update(dt, raw) {
     for (const t of this.toasts) if (!t.gone && (t.left -= raw * 1000) <= 0) this.dropToast(t);
@@ -99,14 +101,14 @@ export class Hud {
     const h = +(G.env?.hour ?? G.state?.hour ?? 12), w = String(G.env?.weather ?? G.state?.weather ?? 'sunny'); if (!Number.isFinite(h)) return; const m = Math.floor((h % 1) * 6) * 10, s = `${String(Math.floor(h) % 24).padStart(2, '0')}:${String(m).padStart(2, '0')}|${w}`; if (s === this.clock) return; this.clock = s;
     this.skyText.textContent = s.split('|')[0]; const night = h < 5.5 || h > 20.5; this.skyIcon.innerHTML = icon(night && w === 'sunny' ? 'moon' : (WEATHER[w] ?? WEATHER.sunny)[0]);
   }
-  scanPins() { const p = G.player?.pos; if (!p?.isVector3) return; const sp = G.world?.space, out = typeof sp !== 'string' || sp === 'overworld', T = this.target, there = T ? T.space ?? 'overworld' : 'nowhere'; this.goalOn = there === (out ? 'overworld' : sp); this.goalOut = !this.goalOn && !out && there === 'overworld'; for (const q of this.pins) { q.d = Math.hypot(q.l.x - p.x, q.l.z - p.z); q.on = out && q.d > 24 && q.d < 240 && !(this.goalOn && Math.hypot(q.l.x - T.x, q.l.z - T.z) < 24); } this.pins.filter((q) => q.on).sort((a, b) => a.d - b.d).slice(7).forEach((q) => { q.on = false; }); this.dirty = true; }
+  scanPins() { const p = G.player?.pos; if (!p?.isVector3) return; const sp = G.world?.space, out = typeof sp !== 'string' || sp === 'overworld', T = this.target, there = T ? T.space ?? 'overworld' : 'nowhere'; this.goalOn = there === (out ? 'overworld' : sp); this.goalOut = !this.goalOn && !out && there === 'overworld'; for (const q of this.pins) { q.d = Math.hypot(q.l.x - p.x, q.l.z - p.z); q.on = out && q.d > 24 && q.d < 240 && !(this.goalOn && Math.hypot(q.l.x - T.x, q.l.z - T.z) < 24); } this.pins.filter((q) => q.on && !q.s).sort((a, b) => a.d - b.d).slice(7).forEach((q) => { q.on = false; }); /* the nearest place to heal and the nearest shop, always */ const best = {}; for (const q of this.pins) if (q.s) { q.on = false; if (out && q.d > 5 && q.d < 260 && (!q.s.when || q.s.when()) && !(best[q.s.kind]?.d < q.d)) best[q.s.kind] = q; } for (const k in best) best[k].on = true; this.dirty = true; }
   turn() {
     const cam = G.engine?.camera; if (!cam) return; const e = cam.matrixWorld.elements; const h = Math.atan2(-e[8], e[10]) * DEG; const head = (h + 360) % 360;   // forward = -Z column, north = -z, east = +x
     if (!this.dirty && Math.abs(wrapAngle((head - this.heading) / DEG)) * DEG < 0.12) return; this.heading = head; this.dirty = false; this.tape.style.transform = `translate3d(${(-head * K).toFixed(2)}rem,0,0)`;
     const p = G.player?.pos; if (!p?.isVector3) return; const at = (o) => wrapAngle(Math.atan2(o.x - p.x, -(o.z - p.z)) - head / DEG) * DEG; let best = null, bd = 7, g = 999;
     // the star is always on the strip: past either end it waits there and points the way round
     if (this.goalOn) { const d = at(this.target); g = clamp(d, -EDGE, EDGE); this.goal.style.transform = `translate3d(${(g * K).toFixed(2)}rem,0,0)`; this.goal.dataset.turn = d < -EDGE ? 'l' : d > EDGE ? 'r' : ''; } this.goal.classList.toggle('hide', !this.goalOn);
-    for (const q of this.pins) { let d = q.on ? at(q.l) : 999; if (Math.abs(d - g) < 9) d = 999; this.place(q.e, d); if (Math.abs(d) < bd) { bd = Math.abs(d); best = q; } }
+    for (const q of this.pins) { let d = q.on ? at(q.l) : 999; if (Math.abs(d - g) < (q.s ? 6 : 9)) d = 999; this.place(q.e, d); if (Math.abs(d) < bd) { bd = Math.abs(d); best = q; } }
     const far = this.goalOn ? metres(Math.hypot(this.target.x - p.x, this.target.z - p.z)) : this.goalOut ? 'outside' : '', n = `${far && this.goalName}|${far}|${best ? best.l.name + '|' + metres(best.d) : ''}`; if (n === this.near) return; this.near = n;
     const put = (e, name, dist) => { e.classList.toggle('hide', !name); if (name) { e.children[e.children.length - 2].textContent = name; e.lastElementChild.textContent = dist; } }; put(this.goalEl, far && this.goalName, far); put(this.nearEl, best?.l.name, best && metres(best.d)); this.tag.classList.toggle('hide', !far && !best);
   }

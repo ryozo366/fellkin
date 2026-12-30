@@ -1,8 +1,7 @@
-# Tests, builds and publishes the game to GitHub Pages on every push to main.
+# Tests, builds and publishes the game to GitHub Pages. By hand only for now: the page is served from the gh-pages branch.
+# To publish on every push again, set Settings > Pages > Source to "GitHub Actions" and add `push: { branches: [main] }` below.
 name: Publish the game
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 permissions:
   contents: read

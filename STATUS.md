@@ -15,6 +15,8 @@ Started 2026-12-30 14:35. All frame rates below are from headless Chrome on a Ra
 | Blind critique, round 1 | done: ours 6.59, references 7.28 | `compare/round1/findings.md` |
 | Round 1 fixes (eight areas) | in progress | |
 | Blind critique, round 2 | pending | |
+| Player request: shops and healing places easy to find | done | `tests/play/signs.mjs` |
+| Player request: calmer trainers, shorter sight | done | `tests/play/trainers.mjs` |
 | Final regression and PLAY.bat | pending | |
 
 ## Test results
@@ -45,6 +47,8 @@ Started 2026-12-30 14:35. All frame rates below are from headless Chrome on a Ra
 | 9 | tour | Barrow crystals glow flat yellow, with no facets | open |
 | 10 | tour | Player's neck shows as jagged white points under the hair from behind | open |
 | 11 | tour | Village and lane draw 2.6 to 2.7 M triangles (budget 2.5 M) | open |
+| 12 | player | Shops and healing places were not on the map or compass and had no clear sign | fixed: red heart and teal bag over the doors, on the compass and the map; painted boards and a signpost in Brasswick (`services.js`) |
+| 13 | player | Trainers challenged from 8.5 m away at once | fixed: 4.5 m (4 m in the challenge rooms), a narrower view, about a second's look first, and 6 seconds of peace after a match (`npcs.js`) |
 
 ## Blind critique scores (three critics, shuffled and unlabelled)
 

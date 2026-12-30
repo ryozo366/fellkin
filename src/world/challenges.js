@@ -15,9 +15,9 @@ const shake = (a, ms) => G.camera?.shake?.(a, ms);
 /** Everything story and world need to know, as data. trainers[].id are data/trainers.js ids. resume[n - 1] = where someone who left after room n picks it up again. */
 export const CHALLENGES = {
   mossgate_maze: { id: 'mossgate_maze', space: 'mossgate_maze', flag: 'maze_done', club: 'mossgate', name: 'The Roller Garden', goal: 'Roll a way through to the tunnel', spawn: { x: 0, z: 28.6, yaw: PI }, resume: [{ x: 0, z: 16.7, yaw: PI }, { x: 9, z: -5.3, yaw: PI }], door: { x: 0, z: 33 }, outside: { space: 'overworld', x: 0, z: -278, yaw: 0 }, exit: { x: 0, z: -31, r: 2.2, to: { space: 'mossgate_pitch', ...STADIUM_SPOTS.mossgate_pitch.tunnel } },
-    trainers: [{ id: 'maze_a', x: 7.2, z: 12.6, yaw: -PI / 2, sight: 7 }, { id: 'maze_b', x: 6.5, z: -24.6, yaw: -PI / 2, sight: 7 }], rooms: [{ id: 'maze_1', z0: 34, z1: 18 }, { id: 'maze_2', z0: 18, z1: -4 }, { id: 'maze_3', z0: -4, z1: -28 }] },
+    trainers: [{ id: 'maze_a', x: 7.2, z: 12.6, yaw: -PI / 2, sight: 4 }, { id: 'maze_b', x: 6.5, z: -24.6, yaw: -PI / 2, sight: 4 }], rooms: [{ id: 'maze_1', z0: 34, z1: 18 }, { id: 'maze_2', z0: 18, z1: -4 }, { id: 'maze_3', z0: -4, z1: -28 }] },
   gullhaven_sluice: { id: 'gullhaven_sluice', space: 'gullhaven_sluice', flag: 'sluice_done', club: 'gullhaven', name: 'The Sluice Yard', goal: 'Ride the water through to the tunnel', spawn: { x: 0, z: 30.4, yaw: PI }, resume: [{ x: 0, z: 12.6, yaw: PI }, { x: 3, z: -12.4, yaw: PI }], door: { x: 0, z: 35 }, outside: { space: 'overworld', x: 225, z: 87, yaw: PI }, exit: { x: 0, z: -36.2, r: 2.2, to: { space: 'gullhaven_pitch', ...STADIUM_SPOTS.gullhaven_pitch.tunnel } },
-    trainers: [{ id: 'sluice_a', x: 5.6, z: 11, yaw: -PI / 2, sight: 7 }, { id: 'sluice_b', x: -6.4, z: -13, yaw: PI / 2, sight: 7 }], rooms: [{ id: 'sluice_1', z0: 34, z1: 14 }, { id: 'sluice_2', z0: 14, z1: -11 }, { id: 'sluice_3', z0: -11, z1: -34 }] },
+    trainers: [{ id: 'sluice_a', x: 5.6, z: 11, yaw: -PI / 2, sight: 4 }, { id: 'sluice_b', x: -6.4, z: -13, yaw: PI / 2, sight: 4 }], rooms: [{ id: 'sluice_1', z0: 34, z1: 14 }, { id: 'sluice_2', z0: 14, z1: -11 }, { id: 'sluice_3', z0: -11, z1: -34 }] },
 };
 
 /* ───────────────────────── shared pieces ───────────────────────── */

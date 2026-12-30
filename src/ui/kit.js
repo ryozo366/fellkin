@@ -3,6 +3,7 @@ import './tokens.css';
 import { G } from '../core/game.js';
 import { BINDINGS } from '../core/input.js';
 import { TYPE_COLORS } from '../data/types.js';
+import { SERVICE } from '../world/services.js';
 export { portrait } from './portrait.js';
 export const root = () => document.getElementById('ui');
 const still = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false }, SLIDES = ['transform', 'translate', 'rotate', 'scale', 'clipPath', 'height', 'marginBottom', 'filter'];
@@ -100,7 +101,7 @@ export const ICONS = {
   bag: P('<path d="M5 9h14l-1 11H6z"/><path d="M9 9V7a3 3 0 0 1 6 0v2"/>'), guide: P('<path d="M12 6c-2-1.500-5-2-8-2v14c3 0 6 .5 8 2 2-1.500 5-2 8-2V4c-3 0-6 .5-8 2zM12 6v14"/>'),
   map: P('<path d="M9 4 3 6.500V20l6-2.500 6 2.500 6-2.500V4l-6 2.500z"/><path d="M9 4v13.500M15 6.500V20"/>'), save: P('<path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/>'),
   settings: P('<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'), orb: P('<circle cx="12" cy="13" r="7"/><path d="M9.500 4h5M12 4v2M6 10.500h12M6 15.500h12M12 6v14"/>'),
-  heal: P('<path d="M12 5v14M5 12h14"/>'), coin: P('<circle cx="12" cy="12" r="9"/><path d="M7.500 15.500 7 9l3 2.500L12 8l2 3.500L17 9l-.5 6.500z"/>'), crest: P('<path d="M12 3l7 2.500V12c0 4.500-3.500 7.500-7 9-3.500-1.500-7-4.500-7-9V5.500z"/>'),
+  heal: P('<path d="M12 5v14M5 12h14"/>'), heart: P(`<path d="${SERVICE.heal.path}" fill="currentColor"/>`), coin: P('<circle cx="12" cy="12" r="9"/><path d="M7.500 15.500 7 9l3 2.500L12 8l2 3.500L17 9l-.5 6.500z"/>'), crest: P('<path d="M12 3l7 2.500V12c0 4.500-3.500 7.500-7 9-3.500-1.500-7-4.500-7-9V5.500z"/>'),
   sun: P('<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.600 5.600 7 7M17 17l1.400 1.400M5.600 18.400 7 17M17 7l1.400-1.400"/>'), rain: P('<path d="M7 13a4 4 0 1 1 .8-7.900A5 5 0 0 1 17.500 7 3 3 0 0 1 17 13z"/><path d="M8 17l-1 3M12 17l-1 3M16 17l-1 3"/>'),
   snow: P('<path d="M12 3v18M4.200 7.500l15.600 9M19.800 7.500l-15.600 9"/>'), storm: P('<path d="M7 12a4 4 0 1 1 .8-7.900A5 5 0 0 1 17.500 6 3 3 0 0 1 17 12"/><path d="M13 11l-3 5h4l-3 5"/>'), fog: P('<path d="M4 8h16M6 12h14M4 16h12"/>'), cloud: P('<path d="M7 17a4 4 0 1 1 .8-7.900A5 5 0 0 1 17.500 11 3 3 0 0 1 17 17z"/>'),
   clock: P('<circle cx="12" cy="12" r="8"/><path d="M12 7v5l3 2"/>'), moon: P('<path d="M18 15A7.500 7.500 0 1 1 9.500 5 6 6 0 0 0 18 15z"/>'), check: P('<path d="M5 13l4.500 4.500L19 7"/>'), lock: P('<path d="M6 11h12v9H6zM8.500 11V8a3.500 3.500 0 0 1 7 0v3"/>'),
