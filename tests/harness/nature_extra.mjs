@@ -1,0 +1,6 @@
+// node tests/harness/nature_extra.mjs out.png cols size '[{"ids":["x"],...}, ...]'  → any list of snaps on one sheet.
+import { launch } from '../lib/browser.mjs'; import fs from 'node:fs'; import path from 'node:path'; import os from 'node:os'; import { execFileSync } from 'node:child_process';
+const [out, cols, size, list, flags = ''] = process.argv.slice(2); const [w, h] = size.split('x').map(Number); const { browser, page, errors } = await launch({ width: w, height: h ?? w }); await page.goto(`http://localhost:5173/tests/harness/nature.html?${flags}`);
+await page.waitForFunction('window.ready', null, { timeout: 20000 }).catch(() => { console.log(errors.join('\n')); process.exit(1); }); const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'nat-')); let n = 0;
+for (const o of JSON.parse(list)) { await page.evaluate((x) => window.snap(x), o); await page.screenshot({ path: path.join(tmp, `${String(n++).padStart(2, '0')}.png`) }); }
+execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', path.join(tmp, '%02d.png'), '-vf', `tile=${cols}x${Math.ceil(n / cols)}`, '-frames:v', '1', '-update', '1', out]); fs.rmSync(tmp, { recursive: true, force: true }); if (errors.length) console.log('ERRORS\n' + [...new Set(errors)].slice(0, 6).join('\n')); await browser.close();

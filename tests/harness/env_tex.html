@@ -1,0 +1,6 @@
+<!doctype html><meta charset="utf-8"><link rel="icon" href="data:,"><title>textures</title><style>html,body{margin:0;background:#CFE8F2;font:600 12px system-ui;color:#1E2230}#g{display:flex;flex-wrap:wrap;gap:6px;padding:6px}figure{margin:0}canvas{display:block;width:196px;height:196px}</style><div id="g"></div>
+<script type="module">
+import { tex, TEX_NAMES } from '/src/gfx/textures.js'; const g = document.getElementById('g'), q = new URLSearchParams(location.search); const names = (q.get('n') ?? '').split(',').filter(Boolean); const t0 = performance.now(); const times = {};
+for (const n of names.length ? names : TEX_NAMES) { const a = performance.now(); const t = tex(n); times[n] = +(performance.now() - a).toFixed(0); const c = document.createElement('canvas'); c.width = c.height = q.get('big') ? 640 : 196; if (q.get('big')) c.style.width = c.style.height = '640px'; const x = c.getContext('2d'); const S = c.width; x.imageSmoothingQuality = 'high'; for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) x.drawImage(t.image, i * S / 2, j * S / 2, S / 2, S / 2); const f = document.createElement('figure'); f.append(c, `${n} ${t.userData.metres}m ${times[n]}ms`); g.append(f); }
+window.info = { total: performance.now() - t0, times }; window.ready = true;
+</script>

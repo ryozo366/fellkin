@@ -1,0 +1,16 @@
+<!doctype html><meta charset="utf-8"><link rel="icon" href="data:,"><title>model viewer</title><style>html,body{margin:0;background:#BFD9E8;overflow:hidden}canvas{display:block}</style><canvas id="c"></canvas>
+<script type="module">
+// ?id=creatures/clovub&gilded=1 ; window.snap({yaw,pitch,action,at,speed,surge,pose}) renders one deterministic frame.
+import * as THREE from 'three'; import { G } from '/src/core/game.js'; import { Assets } from '/src/core/assets.js'; import { createCreature, createHuman } from '/src/actors/actor.js'; import { toon, toonGlobals } from '/src/gfx/toon.js';
+const q = new URLSearchParams(location.search); const [grp, id] = (q.get('id') ?? 'creatures/clovub').split('/'); G.assets = new Assets(); G.assets.base = '/models/';
+const r = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true, preserveDrawingBuffer: true }); r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.setSize(innerWidth, innerHeight);
+const s = new THREE.Scene(); s.background = new THREE.Color('#BFD9E8'); const cam = new THREE.PerspectiveCamera(28, innerWidth / innerHeight, .05, 100); s.add(new THREE.HemisphereLight('#C9D4FF', '#8C83B8', 1.55));
+const sun = new THREE.DirectionalLight('#FFE6BE', 3.0); sun.position.set(3, 5, 4); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.normalBias = .01; s.add(sun, sun.target);
+const gr = new THREE.Mesh(new THREE.CircleGeometry(30, 40), toon({ color: '#8CC152', rim: 0 })); gr.rotation.x = -Math.PI / 2; gr.receiveShadow = true; s.add(gr);
+const a = await (grp === 'humans' ? createHuman : createCreature)(id, { gilded: q.get('gilded') === '1' }); s.add(a.root); const H = a.height; sun.position.multiplyScalar(H); const sc = sun.shadow.camera; sc.left = sc.bottom = -2 * H; sc.right = sc.top = 2 * H; sc.far = 20 * H; sc.updateProjectionMatrix();
+window.info = { placeholder: a.placeholder, height: H, bones: Object.keys(a.anim.b), dyn: a.anim.dyn.length };
+window.snap = (o = {}) => { a.anim.reset(); a.anim.setPose(o.pose ?? null); a.anim.poseW = o.pose ? 1 : 0; a.anim._pose = o.pose; a.anim.setSpeed(o.speed ?? 0); a.anim.t = 3.0; a.anim.phase = o.phase ?? 0; a.anim.blinkT = 9; a.anim.blink = 0; a.anim.move = o.speed ? 1 : 0; a.anim.run = o.run ?? 0; for (let i = 0; i < 20; i++) a.update(1 / 60); if (o.action) { a.play(o.action); const d = a.anim.adur * (o.at ?? .5); for (let t = 0; t < d; t += 1 / 60) a.update(1 / 60); } if (o.blink) { a.anim.eyesClosed = true; a.update(1/60); }
+  a.mat.setSurge(o.surge ?? 0); toonGlobals.uTime.value = 1.3; const y = (o.yaw ?? 30) * Math.PI / 180, p = (o.pitch ?? 10) * Math.PI / 180, d = H * (o.dist ?? 3.1) * (o.zoom ?? 1); const ty = H * (o.ty ?? .52); cam.position.set(Math.sin(y) * Math.cos(p) * d, ty + Math.sin(p) * d, Math.cos(y) * Math.cos(p) * d); cam.lookAt(0, ty, 0); cam.updateMatrixWorld(); toonGlobals.uSunDirView.value.copy(sun.position).normalize().transformDirection(cam.matrixWorldInverse); r.render(s, cam); return true; };
+let live = q.get('live') === '1'; if (live) { let l = performance.now(); const f = (n) => { const dt = Math.min(.05, (n - l) / 1000); l = n; toonGlobals.uTime.value += dt; a.update(dt); r.render(s, cam); requestAnimationFrame(f); }; snap(); requestAnimationFrame(f); }
+window.ready = true;
+</script>

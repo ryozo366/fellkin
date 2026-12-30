@@ -1,0 +1,3 @@
+// node tests/env_shot.mjs <url path> <out name> [width] [height] : one screenshot of a harness page, prints errors.
+import { launch } from './lib/browser.mjs'; const [, , url, out, w = 1280, h = 720] = process.argv; const { browser, page, errors } = await launch({ width: +w, height: +h });
+try { await page.goto('http://localhost:5173/tests/harness/' + url); await page.waitForFunction('window.ready', null, { timeout: 40000 }); console.log(JSON.stringify(await page.evaluate('window.info ?? null'))); await page.screenshot({ path: `compare/dev/${out}.png` }); } catch (e) { console.log('FAIL', e.message); } finally { if (errors.length) console.log('ERRORS\n' + [...new Set(errors)].slice(0, 10).join('\n')); await browser.close(); }

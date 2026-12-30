@@ -1,0 +1,9 @@
+node_modules/
+dist/
+__pycache__/
+*.log
+# Working material that is not ours to share, or not useful to others
+refs/
+compare/
+.megapowers/
+.claude/

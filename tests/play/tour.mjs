@@ -1,0 +1,13 @@
+// Photo tour of the real game: ordinary third-person views at fixed places, hours and skies, HUD on. node tests/play/tour.mjs [outDir] [name,name]
+import { mkdirSync } from 'node:fs'; import { launch } from '../lib/browser.mjs';
+const [out = 'compare/tour', pick = ''] = process.argv.slice(2); mkdirSync(out, { recursive: true }); const url = process.env.URL ?? 'http://localhost:5173/';
+const SPOTS = { // name: [x, z, yaw°, hour, weather, stage, space]
+  village: [2, 338, 200, 10, 'sunny', 'lane'], village_eve: [-6, 322, 40, 18.6, 'sunny', 'lane'], lane: [2, 232, 190, 14, 'sunny', 'lane'], vista: [0, 146, 180, 11, 'sunny', 'wold'], oak: [-60, 52, 230, 16.5, 'sunny', 'wold'], lake: [70, 48, 120, 17.8, 'sunny', 'wold'], abbey: [-182, 106, 230, 6.2, 'fog', 'wold'], quarry: [186, -78, 120, 13, 'overcast', 'wold'], snow: [-190, -60, 215, 12, 'snow', 'wold'], storm: [30, 60, 160, 15, 'storm', 'wold'], hare: [60, -90, 130, 9, 'sunny', 'wold'], night: [-35, 118, 180, 22.6, 'sunny', 'wold'],
+  city: [0, -168, 180, 13, 'sunny', 'city'], square: [10, -216, 220, 17.5, 'sunny', 'city'], ground: [0, -262, 180, 19.4, 'sunny', 'city'], gullhaven: [214, 92, 90, 11, 'sunny', 'moss'], quay: [250, 96, 40, 18.3, 'overcast', 'moss'] };
+const { browser, page, errors } = await launch({ width: 1600, height: 900 }); const nap = (ms) => page.waitForTimeout(ms);
+await page.goto(url); await page.waitForFunction(() => window.G?.ready && G.mode === 'title', null, { timeout: 60000 }); await page.waitForSelector('.ti-menu', { state: 'attached' }); await nap(400);
+await page.evaluate(() => { document.querySelector('.ti-menu')?.parentElement.remove(); G.input.stack.length = 1; G.input.setBase('world'); G.camera.release(0); G.state.player.name = 'Robin'; G.story.begun = true; G.story.quiet = 1e9; }); let at = null; const res = [];
+for (const [name, [x, z, yaw, hour, sky, stage]] of Object.entries(SPOTS)) {
+  if (pick && !pick.split(',').includes(name)) continue; if (stage !== at) { await page.evaluate((s) => { G.story.jump(s); }, stage); at = stage; await nap(900); }
+  await page.evaluate(([x, z, y, h, w]) => { G.env.autoWeather = false; G.player.teleport(x, z, y * Math.PI / 180); G.camera.snap?.(y * Math.PI / 180); G.env.setHour(h, 0); G.env.setWeather(w, 0); G.story.quiet = 1e9; }, [x, z, yaw, hour, sky]); await nap(2600); await page.screenshot({ path: `${out}/${name}.png` }); const s = await page.evaluate(() => ({ ...G.engine.stats, scene: G.story.scene?.name, mode: G.mode })); res.push([name, s.fps, s.calls, (s.tris / 1e6).toFixed(2) + 'M', s.scene ?? '', s.mode].join(' ')); }
+console.log(res.join('\n')); console.log('errors', errors.length, [...new Set(errors)].slice(0, 6).map((e) => e.slice(0, 300)).join('\n')); await browser.close();

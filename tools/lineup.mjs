@@ -1,0 +1,6 @@
+// Line-up of finished models in the game shader, one picture each, tiled. node tools/lineup.mjs creatures|humans [out.png] [yaw]
+import { launch } from '../tests/lib/browser.mjs'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { execFileSync } from 'node:child_process';
+const [kind = 'creatures', out = `compare/models/_lineup_${kind}.png`, yaw = '30'] = process.argv.slice(2); const ids = fs.readdirSync(`public/models/${kind}`).filter((f) => f.endsWith('.glb')).map((f) => f.slice(0, -4)); const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'line-'));
+const { browser, page, errors } = await launch({ width: 380, height: 380 }); const f = [];
+for (const id of ids) { await page.goto(`${process.env.BASE ?? 'http://localhost:5173'}/tests/harness/model.html?id=${kind}/${id}`); await page.waitForFunction('window.ready', null, { timeout: 30000 }); await page.evaluate((y) => window.snap({ yaw: y, pitch: 8 }), +yaw); const p = path.join(tmp, id + '.png'); await page.screenshot({ path: p }); f.push(p); }
+await browser.close(); execFileSync(process.execPath, ['tools/sheet.mjs', out, kind === 'humans' ? '7' : '6', '320', ...f]); fs.rmSync(tmp, { recursive: true, force: true }); console.log(ids.join(' ')); if (errors.length) console.log(errors.slice(0, 5).join('\n'));

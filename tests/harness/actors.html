@@ -1,0 +1,70 @@
+<!doctype html><meta charset="utf-8"><link rel="icon" href="data:,"><title>actors harness</title>
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#BFD9E8}canvas#game{position:fixed;inset:0;width:100%;height:100%;display:block;outline:none}#ui{position:fixed;inset:0;pointer-events:none;overflow:hidden}#hud{position:fixed;left:8px;top:8px;font:13px monospace;color:#123;background:#fffb;padding:4px 8px;white-space:pre;pointer-events:none}</style>
+<canvas id="game" tabindex="0"></canvas><div id="ui"></div><div id="hud"></div>
+<script type="module">
+// Player, camera, NPCs and roamers on a small mock world that follows docs/CONTRACTS.md. ?manual=1 : no loop, tests drive window.step(). ?env=0 : plain lights.
+// ?real=1 : the game's own world module instead of the mock.
+import * as THREE from 'three';
+import { G } from '/src/core/game.js'; import { Engine } from '/src/core/engine.js'; import { Input, BINDINGS } from '/src/core/input.js'; import { Save } from '/src/core/save.js'; import { Assets } from '/src/core/assets.js'; import { newState } from '/src/core/state.js'; import { makeNoise, clamp, smooth } from '/src/core/math.js';
+import { updateTweens } from '/src/core/tween.js'; import { toon, toonGlobals } from '/src/gfx/toon.js';
+import { CameraRig } from '/src/actors/camera.js'; import { Player } from '/src/actors/player.js'; import { Npcs } from '/src/actors/npcs.js'; import { Roamers } from '/src/actors/roamers.js';
+const q = new URLSearchParams(location.search), manual = q.get('manual') === '1', real = q.get('real') === '1'; const canvas = document.getElementById('game'); localStorage.removeItem('fellkin.settings.v1');
+const quiet = () => new Proxy(function () {}, { get: (_, k) => (k === 'then' ? undefined : k === 'missing' ? true : k === Symbol.toPrimitive ? () => 0 : quiet()), apply: () => undefined, set: () => true });
+G.save = new Save(G); G.settings = G.save.settings; if (q.get('res')) G.settings.resolution = +q.get('res'); G.state = newState(); G.input = new Input(canvas); G.assets = new Assets(); G.assets.base = '/models/'; G.engine = new Engine(canvas, G.settings);
+const log = (window.log = { sfx: [], burst: [], battle: [], prompt: null, toast: [], steps: 0, cry: [] }); G.bus.on('step', () => log.steps++);
+G.audio = { sfx: (n, o) => { log.sfx.push(n); if (log.sfx.length > 4000) log.sfx.splice(0, 2000); }, cry: (n) => log.cry.push(n) };
+G.ui = { prompt: (l) => { log.prompt = l; }, toast: (t) => log.toast.push(t), say: async (lines, o) => { for (let i = 0; i < lines.length; i++) { o?.onLine?.(i); log.said = lines[i]; await new Promise((r) => setTimeout(r, window.sayMs ?? 250)); } }, fade: async () => {} };
+const mods = import.meta.glob(['/src/gfx/environment.js', '/src/gfx/post.js', '/src/gfx/particles.js', '/src/world/world.js']);
+const S = G.engine.scene;
+if (mods['/src/gfx/environment.js'] && q.get('env') !== '0') { const { Environment } = await mods['/src/gfx/environment.js'](); G.env = new Environment(G); await G.env.init?.(); if (mods['/src/gfx/post.js']) { const { Post } = await mods['/src/gfx/post.js'](); G.engine.post = new Post(G.engine, G.settings); G.engine.resize(); } }
+else { S.background = new THREE.Color('#BFD9E8'); S.fog = new THREE.Fog('#C6DDF0', 60, 330); S.add(new THREE.HemisphereLight('#C9D4FF', '#8C83B8', 1.55)); const sun = new THREE.DirectionalLight('#FFE6BE', 3); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.normalBias = 0.03; const c = sun.shadow.camera; c.left = c.bottom = -26; c.right = c.top = 26; c.near = 1; c.far = 120; S.add(sun, sun.target); const off = new THREE.Vector3(18, 26, 20);
+  G.env = { isNight: false, weather: 'sunny', focus: new THREE.Vector3(), update(dt) { toonGlobals.uTime.value += dt; sun.position.copy(this.focus).add(off); sun.target.position.copy(this.focus); toonGlobals.uSunDirView.value.copy(off).normalize().transformDirection(G.engine.camera.matrixWorldInverse); } }; }
+if (mods['/src/gfx/particles.js'] && q.get('fx') !== '0') { const { Particles } = await mods['/src/gfx/particles.js'](); G.fx = new Particles(G); await G.fx.init?.(); const b = G.fx.burst.bind(G.fx); G.fx.burst = (n, p, o) => { log.burst.push(n); return b(n, p, o); }; } else G.fx = { burst: (n) => { log.burst.push(n); } };
+
+// ---------- mock world ----------
+class MockWorld {
+  constructor() {
+    this.space = 'overworld'; this.items = []; this.circles = []; this.boxes = []; const nz = makeNoise(11); this.nz = nz;
+    this.boxes.push({ x: 14, z: 24, hx: 4, hz: 3, h: 4.6, c: '#C97B5A' }, { x: 27, z: 24, hx: 4, hz: 3, h: 4.6, c: '#B9AE9C' }, { x: 20.5, z: 29.4, hx: 2.6, hz: 0.25, h: 2.4, c: '#9D937F' }, { x: -20, z: 10, hx: 7, hz: 0.3, h: 1.2, c: '#B9AE9C' }); // alley between houses, garden wall
+    for (const [x, z] of [[-8, 36], [6, 44], [-25, 28], [34, 8], [-34, -6], [-14, -30], [10, -42], [48, 30], [-50, 40], [60, -10], [-60, -34], [22, -58]]) this.circles.push({ x, z, r: 0.55, tree: 1 });
+    this.cage = [[90, 90]]; for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2; this.circles.push({ x: 90 + Math.sin(a) * 0.95, z: 90 + Math.cos(a) * 0.95, r: 0.42, post: 1 }); }
+    this.build();
+  }
+  heightAt(x, z) { let h = 2.4 + this.nz.fbm(x * 0.012, z * 0.012, 3) * 9 + this.nz.n2(x * 0.05, z * 0.05) * 0.5; h += 13 * smooth(70, 20, Math.hypot(x + 90, z - 10)); const v = smooth(34, 22, Math.hypot(x - 14, z - 26)); h = h * (1 - v) + 2.2 * v; const l = Math.hypot((x - 40) / 1.35, z + 34); h = h * smooth(20, 33, l) + (1 - smooth(20, 33, l)) * -2.6; if (Math.abs(x) < 11 && z > 4 && z < 16) h += (z < 10 ? 1.15 : 0) * smooth(11, 9, Math.abs(x)) * smooth(4, 7, z); if (x > 60) h += 9 * smooth(70, 72, x); return h; }
+  normalAt(x, z, out) { const e = 0.35; return out.set(this.heightAt(x - e, z) - this.heightAt(x + e, z), 2 * e, this.heightAt(x, z - e) - this.heightAt(x, z + e)).normalize(); }
+  waterDepth(x, z) { return Math.max(0, -this.heightAt(x, z)); } slopeAt() { return 0; }
+  surfaceAt(x, z) { const h = this.heightAt(x, z); return h < 0.6 ? 'sand' : Math.abs(x - 2 - Math.sin(z * 0.08) * 3) < 1.6 ? 'path' : x < -70 ? 'snow' : 'grass'; } biomeAt(x, z) { return this.heightAt(x, z) < 0.05 ? 'water' : Math.hypot(x - 40, z + 34) < 40 ? 'lakeshore' : x < -70 ? 'snow' : Math.hypot(x - 14, z - 26) < 16 ? 'village' : 'meadow'; }
+  zoneAt() { return { id: 'mock', name: 'Mock', sub: '' }; } inTallGrass(x, z) { return ((x + 12) / 9) ** 2 + ((z + 8) / 6) ** 2 < 1; }
+  collide(p, r, { water = false } = {}) {
+    let hit = false; for (const c of this.circles) { const dx = p.x - c.x, dz = p.z - c.z, m = c.r + r, d = Math.hypot(dx, dz); if (d < m) { hit = true; const k = d || 0.01; p.x = c.x + dx / k * m; p.z = c.z + dz / k * m; } }
+    for (const b of this.boxes) { const dx = p.x - b.x, dz = p.z - b.z, ox = b.hx + r - Math.abs(dx), oz = b.hz + r - Math.abs(dz); if (ox > 0 && oz > 0) { hit = true; if (ox < oz) p.x += Math.sign(dx || 1) * ox; else p.z += Math.sign(dz || 1) * oz; } }
+    if (!water && this.waterDepth(p.x, p.z) > 0.5) { hit = true; const g = this.normalAt(p.x, p.z, this._n ??= new THREE.Vector3()); for (let i = 0; i < 12 && this.waterDepth(p.x, p.z) > 0.5; i++) { const l = Math.hypot(g.x, g.z) || 1; p.x -= g.x / l * 0.05; p.z -= g.z / l * 0.05; } }
+    let ledge = null; if (Math.abs(p.x) < 9 && p.z > 9.75 && p.z < 10.6) { if (p.y > this.heightAt(p.x, 11.2) + 0.6) ledge = { to: new THREE.Vector3(p.x, this.heightAt(p.x, 11.7), 11.7) }; else { p.z = 10.6; hit = true; } } return { hit, ledge };
+  }
+  addCollider(c) { this.circles.push(c); return () => {}; }
+  rayGround(a, b) { const n = 28; for (let i = 1; i <= n; i++) { const t = i / n, x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t, z = a.z + (b.z - a.z) * t; if (y < this.heightAt(x, z)) return (i - 1) / n; for (const o of this.boxes) if (Math.abs(x - o.x) < o.hx && Math.abs(z - o.z) < o.hz && y < this.heightAt(o.x, o.z) + o.h) return (i - 1) / n; for (const c of this.circles) if (c.tree && Math.hypot(x - c.x, z - c.z) < c.r && y < this.heightAt(c.x, c.z) + 4) return (i - 1) / n; } return 1; }
+  addInteractable(o, space = 'overworld') { const it = { ...o, space }; this.items.push(it); return () => { this.items = this.items.filter((x) => x !== it); }; }
+  pick() { const P = G.player; let best = null, bd = 1e9; for (const it of this.items) { if (it.space !== this.space || it.enabled?.() === false) continue; const p = it.object?.position ?? it.pos; const dx = p.x - P.pos.x, dz = p.z - P.pos.z, d = Math.hypot(dx, dz); if (d > (it.radius ?? 2) || (d > 0.6 && (dx * Math.sin(P.yaw) + dz * Math.cos(P.yaw)) / d < 0.1)) continue; if (d < bd) { bd = d; best = it; } } return best; }
+  tryInteract() { const it = this.pick(); it?.onInteract?.(); return !!it; }
+  async goto({ space = 'overworld', x, z, yaw = 0 }) { this.space = space; G.player.teleport(x, z, yaw); G.bus.emit('space', { id: space }); }
+  update() { G.ui.prompt(G.mode === 'world' ? this.pick()?.label ?? null : null); }
+  build() {
+    const g = new THREE.PlaneGeometry(260, 260, 260, 260).rotateX(-Math.PI / 2), p = g.attributes.position, col = new Float32Array(p.count * 3), c = new THREE.Color(), d = new THREE.Color(); for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i); p.setY(i, this.heightAt(x, z)); const s = this.surfaceAt(x, z); c.set(s === 'path' ? '#E3C08E' : s === 'sand' ? '#EBD9A8' : s === 'snow' ? '#F2F6FA' : this.inTallGrass(x, z) ? '#3E9B4F' : '#7CBF45'); c.lerp(d.set('#5E9C3B'), Math.max(0, this.nz.n2(x * 0.2, z * 0.2)) * 0.35); col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b; } g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.computeVertexNormals(); const m = new THREE.Mesh(g, toon({ vertexColors: true, rim: 0 })); m.receiveShadow = true; S.add(m);
+    const w = new THREE.Mesh(new THREE.CircleGeometry(60, 48).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#4FA3C7', transparent: true, opacity: 0.72 })); w.position.set(40, 0, -34); S.add(w);
+    for (const b of this.boxes) { const y = this.heightAt(b.x, b.z), o = new THREE.Mesh(new THREE.BoxGeometry(b.hx * 2, b.h + 2, b.hz * 2), toon({ color: b.c, rim: 0 })); o.position.set(b.x, y + b.h / 2 - 1, b.z); o.castShadow = o.receiveShadow = true; S.add(o); }
+    for (const t of this.circles) { const y = this.heightAt(t.x, t.z); const tr = new THREE.Mesh(new THREE.CylinderGeometry(t.r * 0.8, t.r, t.tree ? 4 : 1.2, 10), toon({ color: '#8A6242', rim: 0 })); tr.position.set(t.x, y + (t.tree ? 1.8 : 0.5), t.z); tr.castShadow = true; S.add(tr); if (t.tree) { const l = new THREE.Mesh(new THREE.IcosahedronGeometry(2.4, 3), toon({ color: '#5FA347' })); l.position.set(t.x, y + 5, t.z); l.castShadow = true; S.add(l); } }
+  }
+}
+if (real) { const { World } = await mods['/src/world/world.js'](); G.world = new World(G); await G.world.init?.(() => {}); } else G.world = new MockWorld();
+G.battle = { active: false, start: async (o) => { log.battle.push({ kind: o.kind, id: o.foes?.[0]?.id, level: o.foes?.[0]?.level, gilded: o.foes?.[0]?.gilded, status: o.foes?.[0]?.status, pos: o.pos?.toArray?.(), yaw: o.yaw, player: G.player.pos.toArray() }); G.setMode('battle'); await new Promise((r) => setTimeout(r, window.battleMs ?? 300)); G.setMode('world'); return { outcome: window.outcome ?? 'run' }; } };
+G.camera = new CameraRig(G); G.player = new Player(G); G.npcs = new Npcs(G); G.roamers = new Roamers(G); await G.camera.init(); if (q.get('look')) G.state.player.look = q.get('look'); if (!real) { G.state.player.x = 2; G.state.player.z = 34; G.state.player.yaw = Math.PI; }
+await G.player.init(); await G.npcs.init(); if (q.get('roam') !== '0') await G.roamers.init(); else G.roamers.enabled = false;
+G.state.flags.bike = true; G.state.flags.raft = true; G.state.party = [{ id: 'clovub', level: 9, hp: 20, stats: { hp: 20 } }];
+const E = G.engine; const up = (n, o, s) => E.add(n, o, (dt, raw) => s.update?.(dt, raw)); up('player', 0, G.player); up('npcs', 10, G.npcs); up('roamers', 11, G.roamers); up('world', 20, G.world); up('camera', 30, G.camera); up('env', 40, G.env); up('fx', 41, G.fx);
+G.env.surge?.(0, 0); G.input.setBase('world'); G.setMode('world'); const hud = document.getElementById('hud'); if (q.get('hud') === '0') hud.remove();
+const show = () => { const p = G.player; hud.textContent = `${p.state} ${p.speed.toFixed(1)} m/s  ${p.surface}  (${p.pos.x.toFixed(1)}, ${p.pos.y.toFixed(1)}, ${p.pos.z.toFixed(1)})\nroamers ${G.roamers.list.length} ${G.roamers.cost.toFixed(2)} ms  calls ${E.stats.calls}  tris ${(E.stats.tris / 1e3).toFixed(0)}k  ${E.stats.fps} fps\n${log.prompt ?? ''}`; };
+/** Advance the simulation by seconds with actions held; no drawing. step(1.5, ['up','sprint']) */
+window.step = (sec, held = [], dt = 1 / 60) => { G.input.held.clear(); for (const a of held) G.input.held.add(BINDINGS[a][0]); for (let t = 0; t < sec - 1e-6; t += dt) { G.input.mouse.dx = window.mdx ?? 0; G.input.mouse.dy = window.mdy ?? 0; updateTweens(dt, dt); for (const s of E.systems) s.update(dt, dt); G.input.mouse.wheel = 0; window.onStep?.(dt); } G.input.held.clear(); return { x: G.player.pos.x, y: G.player.pos.y, z: G.player.pos.z, yaw: G.player.yaw, speed: G.player.speed, state: G.player.state }; };
+window.draw = () => { E.renderer.info.reset(); if (E.post) E.post.render(0.0001); else E.renderer.render(E.scene, E.camera); E.stats.calls = E.renderer.info.render.calls; E.stats.tris = E.renderer.info.render.triangles; show(); return { calls: E.stats.calls, tris: E.stats.tris }; };
+window.THREE = THREE; if (!manual) E.start(() => { G.input.endFrame(); show(); }); window.ready = true;
+</script>

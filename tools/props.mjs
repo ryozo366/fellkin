@@ -1,0 +1,21 @@
+// node tools/props.mjs cottage_thatch mill ... [--build] [--night] [--zoom] [--eye=x,y,z --look=x,y,z] | --lineup=a,b,c [--out=name]
+// Photographs props in the house shader → compare/models/prop_<name>.png: front three-quarter, back three-quarter, and a walk-up at a player's eye height.
+import { launch } from '../tests/lib/browser.mjs'; import fs from 'node:fs'; import path from 'node:path'; import os from 'node:os'; import { execFileSync, spawnSync } from 'node:child_process';
+const args = process.argv.slice(2), opt = Object.fromEntries(args.filter((a) => a.startsWith('--')).map((a) => { const [k, v] = a.slice(2).split('='); return [k, v ?? true]; })); const ids = args.filter((a) => !a.startsWith('--')).map((a) => a.replace(/^props\//, '')); const base = process.env.BASE ?? 'http://localhost:5173';
+if (opt.build && ids.length) { const r = spawnSync('node', ['tools/models.mjs', ...ids.map((i) => 'props/' + i)], { encoding: 'utf8', env: { JOBS: '3', ...process.env } }); process.stdout.write(r.stdout); if (r.status) process.exit(1); }
+const v3 = (t) => t?.split(',').map(Number); fs.mkdirSync('compare/models', { recursive: true }); const tile = (tmp, n, cols, out) => execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', path.join(tmp, '%02d.png'), '-vf', `tile=${cols}x${Math.ceil(n / cols)}`, '-frames:v', '1', '-update', '1', out]);
+const wide = opt.lineup || opt.eye || opt.sheet; const { browser, page, errors } = await launch(opt.lineup || opt.eye ? { width: 1600, height: 900 } : opt.sheet ? { width: 400, height: 330 } : { width: 660, height: 560 });
+await page.goto(`${base}/tests/harness/prop.html`); await page.waitForFunction('window.ready', null, { timeout: 30000 }); const night = opt.night ? 1 : 0; const shot = async (o, file) => { await page.evaluate((x) => window.snap(x), { night, ...o }); await page.screenshot({ path: file }); };
+if (opt.lineup) { const info = await page.evaluate(([n, g, p]) => window.lineup(n, g, p), [String(opt.lineup).split(','), +(opt.gap ?? 1.5), +(opt.per ?? 99)]); const out = `compare/models/prop_${opt.out ?? 'lineup'}.png`; await shot({ yaw: +(opt.yaw ?? 12), pitch: +(opt.pitch ?? 12), dist: +(opt.dist ?? .95), ...(opt.eye ? { eye: v3(opt.eye), look: v3(opt.look) } : {}) }, out); console.log(out, JSON.stringify(info)); }
+const tmpAll = fs.mkdtempSync(path.join(os.tmpdir(), 'props-')); let k = 0;
+for (const id of ids) {
+  const info = await page.evaluate((n) => window.load(n), id); if (info.missing) { console.log(id, 'MISSING'); continue; } const b = await page.evaluate('window.bounds()'); const [w, h] = info.size, d = info.size[2];
+  if (opt.sheet) { await shot({ yaw: 32, pitch: 13, man: h < 9 }, path.join(tmpAll, `${String(k++).padStart(2, '0')}.png`)); continue; }
+  const out = `compare/models/prop_${id}${opt.night ? '_night' : ''}${opt.eye ? '_view' : ''}.png`;
+  if (opt.eye) { await shot({ eye: v3(opt.eye), look: v3(opt.look ?? '0,1.5,0'), fov: +(opt.fov ?? 40), man: !opt.noman }, out); console.log(out); continue; }
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'prop-')); const big = Math.max(w, h, d) > 5, reach = Math.min(12, Math.max(1.6, h * .9)); const span = /bridge/.test(id); const near = span ? { eye: [1.6, 2.1, d / 2 + 3], look: [0, .6, 0], fov: 50 } : big ? { eye: [Math.min(w * .28, 5), 1.7, b.max[2] + Math.min(7.5, 3 + h * .5)], look: [-w * .06, Math.min(2.6, h * .4), b.max[2] - 1], fov: 46 } : { yaw: -28, pitch: 24, dist: .95 };
+  await shot(span ? { yaw: 72, pitch: 7, dist: .95 } : { yaw: 32, pitch: 10 }, path.join(tmp, '00.png')); await shot(span ? { yaw: 235, pitch: 24, dist: .95 } : { yaw: 215, pitch: 22 }, path.join(tmp, '01.png')); await shot(near, path.join(tmp, '02.png')); tile(tmp, 3, 3, out); fs.rmSync(tmp, { recursive: true, force: true });
+  console.log(`${id} → ${out}  ${info.tris} tris, ${info.calls} draws [${info.mats}]${info.nodes.length ? ' nodes ' + info.nodes : ''} size ${info.size} min ${info.min}`);
+}
+if (opt.sheet) { const out = `compare/models/prop_${opt.out ?? 'sheet'}.png`; tile(tmpAll, k, +(opt.cols ?? 5), out); console.log(out); }
+fs.rmSync(tmpAll, { recursive: true, force: true }); if (errors.length) console.log('ERRORS\n' + [...new Set(errors)].slice(0, 8).join('\n')); await browser.close();

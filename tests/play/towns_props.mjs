@@ -1,0 +1,6 @@
+// Prints size, solid plan and moving nodes of every prop on disk, as the settlements kit measures them.
+import { launch } from '../lib/browser.mjs'; import fs from 'node:fs';
+const names = process.argv[2] ? process.argv[2].split(',') : fs.readdirSync('public/models/props').map((f) => f.replace('.glb', '')); const { browser, page, errors } = await launch({ width: 320, height: 200 });
+await page.goto('http://localhost:5173/tests/harness/towns.html?only=none'); await page.waitForTimeout(800);
+const r = await page.evaluate(async (names) => { const K = await import('/src/world/settlements.js'); await K.loadKit(); const o = {}; const f = (v) => +v.toFixed(2); for (const n of names) { const t = await K.loadProp(n); o[n] = t ? `${f(t.box.min.x)}..${f(t.box.max.x)} y${f(t.box.min.y)}..${f(t.box.max.y)} z${f(t.box.min.z)}..${f(t.box.max.z)} tris ${t.tris} mats ${new Set(t.parts.map((p) => p.mat.name)).size}${t.leafy ? ' LEAFY' : ''} movers[${[...t.movers.keys()]}] solid ${t.foot.boxes.map((b) => `(${f(b.x)},${f(b.z)} ${f(b.hx)}x${f(b.hz)})`).join('')}` : 'missing'; } return o; }, names);
+for (const [k, v] of Object.entries(r)) console.log(k.padEnd(18), v.slice(0, 420)); if (errors.length) console.log(errors.slice(0, 4).join('\n')); await browser.close();
